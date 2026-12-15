@@ -1,3 +1,10 @@
 .DS_Store
 *.pyc
 __pycache__/
+*.app/
+.build/
+dist/
+.env
+.env.*
+*.sqlite*
+*.log

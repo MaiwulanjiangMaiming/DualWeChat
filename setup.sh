@@ -50,8 +50,17 @@ fi
 
 TMP_DIR=""
 SUDO_KEEPALIVE_PID=""
+STAGE=""
 
 cleanup() {
+    if [ -n "$STAGE" ]; then
+        if [ -d "$STAGE/previous.app" ] && [ ! -e "$DESTINATION" ]; then
+            sudo -n mv "$STAGE/previous.app" "$DESTINATION" || warn "旧版保存在 $STAGE/previous.app"
+        fi
+        if [ ! -d "$STAGE/previous.app" ] || [ "${INSTALLED:-0}" = 1 ]; then
+            sudo -n rm -rf "$STAGE" || true
+        fi
+    fi
     if [ -n "$SUDO_KEEPALIVE_PID" ]; then
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
         wait "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
@@ -228,11 +237,11 @@ print_check() {
         if python3 -c "import PIL, numpy" >/dev/null 2>&1; then
             python_ok="Pillow + numpy 已安装"
         else
-            python_ok="缺少 Pillow / numpy（自定义图标不可用）"
+            python_ok="将使用内置 PNG 主题"
         fi
         printf "  图标生成     %s，%s\n" "$py_info" "$python_ok"
     else
-        printf "  图标生成     %s未安装 python3（将保留原版图标）%s\n" "$YELLOW" "$RESET"
+        printf "  图标生成     %s将使用内置 PNG 主题%s\n" "$YELLOW" "$RESET"
     fi
 
     local free_gb
@@ -351,15 +360,15 @@ disown "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
 
 # ── 0. quit running copy ──────────────────────────────────────────────────
 
-if pgrep -f "$TARGET_APP" >/dev/null 2>&1; then
+if pgrep -f "^$TARGET_APP/Contents/MacOS/WeChat( |$)" >/dev/null 2>&1; then
     step "0/6" "退出正在运行的 DualWeChat"
     osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
     for _ in $(seq 1 24); do
-        pgrep -f "$TARGET_APP" >/dev/null 2>&1 || break
+        pgrep -f "^$TARGET_APP/Contents/MacOS/WeChat( |$)" >/dev/null 2>&1 || break
         sleep 0.25
     done
-    if pgrep -f "$TARGET_APP" >/dev/null 2>&1; then
-        warn "未能自动退出，将继续更新（完成后请手动重启）"
+    if pgrep -f "^$TARGET_APP/Contents/MacOS/WeChat( |$)" >/dev/null 2>&1; then
+        fail "请退出 DualWeChat 后重试。"
     else
         NEED_RELAUNCH=1
         ok "已退出 DualWeChat"
@@ -375,9 +384,13 @@ if [ "$KEEP_ICON" -eq 1 ] && [ "$SKIP_ICON" -eq 0 ] \
     fi
 fi
 
-if [ -d "$TARGET_APP" ]; then
-    sudo rm -rf "$TARGET_APP"
+DESTINATION="$TARGET_APP"
+if [ -L "$DESTINATION" ] || { [ -e "$DESTINATION" ] && [ "$(plist_read CFBundleIdentifier "$DESTINATION/Contents/Info.plist")" != "$BUNDLE_ID" ]; }; then
+    fail "目标路径不是 DualWeChat，请检查安装位置。"
 fi
+STAGE="$(sudo mktemp -d "$TARGET_DIR/.dualwechat.XXXXXXXX")"
+sudo chown "$(id -u):$(id -g)" "$STAGE"
+TARGET_APP="$STAGE/DualWeChat.app"
 
 # ── 1. copy ───────────────────────────────────────────────────────────────
 
@@ -438,31 +451,17 @@ else
 
     if [ "$SKIP_ICON" -eq 1 ]; then
         ok "保留微信原版图标"
-    elif ! command -v python3 >/dev/null 2>&1; then
-        warn "未安装 python3，保留原版图标（可安装后重跑）"
-    elif ! python3 -c "import PIL, numpy" >/dev/null 2>&1; then
-        warn "缺少 Pillow / numpy，保留原版图标"
-        warn "安装：pip3 install Pillow numpy"
-    elif [ ! -f "$SOURCE_ICON" ]; then
-        warn "未找到 ${SOURCE_ICON}，保留原版图标"
     else
-        TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dualwechat.XXXXXX")"
-        if python3 "$SCRIPT_DIR/generate_icon.py" "$TMP_DIR/AppIcon.icns" "$SCHEME" \
-            >"$TMP_DIR/icon.log" 2>&1 && [ -s "$TMP_DIR/AppIcon.icns" ]; then
-            sudo cp "$TMP_DIR/AppIcon.icns" "$TARGET_APP/Contents/Resources/AppIcon.icns"
-            sudo chmod 644 "$TARGET_APP/Contents/Resources/AppIcon.icns"
-            # macOS 26 优先使用 Assets.car 中 CFBundleIconName 指向的原版图标
-            if /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$PLIST" >/dev/null 2>&1; then
-                sudo /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$PLIST"
-                ok "已移除 Assets.car 图标声明"
-            fi
-            ok "图标 → $SCHEME"
-        else
-            warn "图标生成失败，保留原版图标"
-            if [ -s "$TMP_DIR/icon.log" ]; then
-                warn "$(tail -n 1 "$TMP_DIR/icon.log")"
-            fi
+        TMP_DIR="${TMP_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/dualwechat.XXXXXX")}"
+        if ! python3 "$SCRIPT_DIR/generate_icon.py" "$TMP_DIR/AppIcon.icns" "$SCHEME" >"$TMP_DIR/icon.log" 2>&1; then
+            "$SCRIPT_DIR/package_icon.sh" "$SCRIPT_DIR/assets/icon-$SCHEME.png" "$TMP_DIR/AppIcon.icns"
         fi
+        sudo cp "$TMP_DIR/AppIcon.icns" "$TARGET_APP/Contents/Resources/AppIcon.icns"
+        sudo chmod 644 "$TARGET_APP/Contents/Resources/AppIcon.icns"
+        if /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$PLIST" >/dev/null 2>&1; then
+            sudo /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$PLIST"
+        fi
+        ok "图标 → $SCHEME"
     fi
 fi
 
@@ -477,23 +476,34 @@ if ! sudo codesign --force --deep --sign - "$TARGET_APP" >/dev/null 2>"$TMP_DIR/
     fail "签名失败，请检查上方错误信息。"
 fi
 if ! codesign --verify --deep --strict "$TARGET_APP" >/dev/null 2>&1; then
-    warn "签名校验有警告，通常不影响启动"
+    fail "签名校验失败，旧版已保留。"
 fi
 ok "ad-hoc 签名完成"
 
 # ── 6. refresh caches ─────────────────────────────────────────────────────
 
-step "6/6" "刷新图标缓存"
-sudo touch "$TARGET_APP"
-
-ICON_CACHE_DIR="$(getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true)"
-if [ -n "$ICON_CACHE_DIR" ] && [ -d "$ICON_CACHE_DIR" ]; then
-    rm -rf "${ICON_CACHE_DIR%/}/com.apple.iconservices" \
-           "${ICON_CACHE_DIR%/}/com.apple.iconservicesagent" 2>/dev/null || true
+step "6/6" "安装已验证的副本"
+if pgrep -f "^$DESTINATION/Contents/MacOS/WeChat( |$)" >/dev/null; then
+    fail "副本正在运行，请退出后重试。"
 fi
-killall Dock 2>/dev/null || true
-killall Finder 2>/dev/null || true
-ok "Dock / Finder 已刷新"
+if [ -e "$DESTINATION" ]; then
+    sudo mv "$DESTINATION" "$STAGE/previous.app"
+fi
+if ! sudo mv "$TARGET_APP" "$DESTINATION"; then
+    if [ -d "$STAGE/previous.app" ]; then
+        if ! sudo mv "$STAGE/previous.app" "$DESTINATION"; then
+            backup="$STAGE/previous.app"
+            STAGE=""
+            fail "旧版保存在 $backup"
+        fi
+    fi
+    fail "无法安装新版。"
+fi
+INSTALLED=1
+TARGET_APP="$DESTINATION"
+PLIST="$TARGET_APP/Contents/Info.plist"
+sudo touch "$TARGET_APP"
+ok "副本已安装"
 
 if [ "$NEED_RELAUNCH" -eq 1 ]; then
     sleep 1
