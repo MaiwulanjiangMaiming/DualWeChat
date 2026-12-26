@@ -1,0 +1,15 @@
+*.exe
+*.pdb
+*.ico
+*.old
+*.zip
+*.sha256
+.stage/
+build/
+previews/
+dist/
+.dualchatgpt/
+.codex/
+Backups/
+theme.txt
+client-*.txt

@@ -1,0 +1,25 @@
+DualWeChat for Windows
+https://github.com/MaiwulanjiangMaiming/DualWeChat
+
+简体中文
+
+1. 请先安装微信 Windows 4.x 桌面客户端，从官方入口登录主号并保持在线。
+2. 将 ZIP 完整解压到独立文件夹，保留两个 EXE，打开 DualWeChat Manager.exe。
+3. 点击「打开副号」，在新登录窗口选择「切换账号」并扫码。下次可直接打开 DualWeChat.exe。
+4. 在「图标主题」中选色，点击「保存并应用」即可实时更新副号任务栏图标。
+
+管理器为社区工具，发布包不含官方微信，两个程序均未签名。请从项目发布页下载，并对照 SHA-256 校验。
+备份时请选择 xwechat_files 下的副号子目录，并完全退出所有微信实例。备份未加密，可能包含聊天记录和附件。
+本项目采用 CC BY-NC 4.0 许可。请保留署名。微信图标版权归腾讯所有。见 LICENSE.txt 和 COMMERCIAL.md。
+
+English
+
+1. Install the official WeChat 4.x desktop app. Sign in to the primary account through its regular shortcut.
+2. Extract the full ZIP into a dedicated folder and keep both EXEs together. Open DualWeChat Manager.exe.
+3. Choose 打开副号 and switch accounts in the official sign-in window. Use DualWeChat.exe the next time.
+4. Under 图标主题, choose a color and click 保存并应用 to update the running window's taskbar icon.
+
+This unsigned community build requires the official client. Check the ZIP against the release SHA-256 digest.
+To back up the second account, select its folder under xwechat_files and fully quit all instances of WeChat.
+Backups are unencrypted and may contain messages and attachments.
+CC BY-NC 4.0 applies. Preserve attribution. WeChat artwork belongs to Tencent. See LICENSE.txt and COMMERCIAL.md.
